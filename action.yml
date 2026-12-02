@@ -48,7 +48,7 @@ outputs:
 
 runs:
   using: docker
-  image: 'andreieuganox/codemap'
+  image: docker://andreieuganox/codemap:0.4.1
   args:
     - action
     - ${{ inputs.config }}

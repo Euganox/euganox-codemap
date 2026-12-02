@@ -2,18 +2,17 @@
 
 Turns the code in a repository into business-level markdown: what each function does, in plain language,
 with who calls it and what it calls. The output is a folder of `.md` files in your repo that a
-knowledge base, an agent or a person can search. It runs as a GitHub Action (a Docker image with the CLI
-inside) or directly from the command line.
+knowledge base, an agent or a person can search. It runs as a GitHub Action (a Docker image
+that is pulled from Docker Hub) or as that image on its own.
 
 ```
 source ──> tree-sitter parse ──> call graph ──> relevance score ──> business vocabulary (1 LLM call)
        ──> function descriptions (top-down, one call tree per LLM call) ──> overview docs ──> markdown
 ```
 
-The parsing, call graph, scoring, prompts and summarisation logic are [awslabs/codekb](https://github.com/awslabs/codekb)
-code, copied unmodified into `codekb_upstream/` (Apache-2.0; see "Upstream code" below). What is ours: the LLM client (any
-OpenAI-compatible gateway instead of Bedrock), local storage instead of S3, the cache, the markdown
-output, the config file and the Action.
+The parsing, call graph, scoring, prompts and summarisation logic come from [awslabs/codekb](https://github.com/awslabs/codekb)
+(Apache-2.0; see "Licence" below). What is added: an LLM client for any OpenAI-compatible gateway instead of Bedrock, local
+storage instead of S3, the cache, the markdown output, the config file and the Action.
 
 **What it does not do.** Call relationships are found by name resolution inside one source. Calls that
 cross a process boundary (an HTTP request to another service, a job put on a queue) are not linked, and
@@ -27,17 +26,20 @@ analysed as one source, named after the repository, with output in `codemap/<nam
 
 ```yaml
 name: Codemap
-on: workflow_dispatch
+on:
+  workflow_dispatch:
+    inputs:
+      dry-run: { type: boolean, default: true }   # run once with true to see the estimate
 permissions: { contents: write, pull-requests: write }
 jobs:
   update:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: Euganox/euganox-codemap@v1.0.0
+      - uses: Euganox/euganox-codemap@v0.4.1
         id: codemap
         with:
-          dry-run: true              # parse and estimate first; no LLM calls, nothing written
+          dry-run: ${{ inputs.dry-run }}   # true: parse and estimate only; no LLM calls, nothing written
           budget-usd: 5
         env:
           CODEMAP_LLM_BASE_URL: ${{ secrets.CODEMAP_LLM_BASE_URL }}
@@ -123,7 +125,7 @@ jobs:
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
-      - uses: Euganox/euganox-codemap@v1.0.0
+      - uses: Euganox/euganox-codemap@v0.4.1
         id: codemap
         with:
           config: .codemap.yml            # default; ignored if the file does not exist
@@ -156,12 +158,13 @@ jobs:
           title: "docs: update codemap"
 ```
 
-Pin an exact release (`@v1.0.0`). There is no `@latest` or `@v1`: the part after `@` must be a real tag. The first
-release is `v0.0.1` unless you push `v1.0.0` by hand once.
+Pin an exact release (`@v0.4.1`) for reproducible runs. A floating major tag (`@v0`) follows every
+non-breaking release of that major version. There is no `@latest`: the part after `@` must be a real tag. See the
+[releases](https://github.com/Euganox/euganox-codemap/releases) for the list.
 
 ### Settings (environment variables)
 
-Nothing is hard-coded. See `.env.example` for the full list.
+Nothing is hard-coded. Pass them as `env:` on the step, as in the example above.
 
 | Variable | |
 |---|---|
@@ -169,6 +172,9 @@ Nothing is hard-coded. See `.env.example` for the full list.
 | `CODEMAP_MODEL` | Model for everything. Required. Per stage: `CODEMAP_SUMMARIZATION_MODEL`, `CODEMAP_BUSINESS_CONTEXT_MODEL`, `CODEMAP_OVERVIEW_MODEL` |
 | `CODEMAP_PRICE_INPUT_PER_M`, `CODEMAP_PRICE_OUTPUT_PER_M` | Dollars per million tokens; needed for dollar figures and `budget-usd`. `CODEMAP_OVERVIEW_PRICE_*` for the overview model |
 | `CODEMAP_CONCURRENCY`, `CODEMAP_INPUT_TOKEN_BUDGET`, `CODEMAP_MAX_TOKENS` | Throughput and sizes |
+| `CODEMAP_SOURCE_PARALLELISM` | Sources analysed at once (monorepos). Default 4 |
+| `CODEMAP_LLM_TIMEOUT_S`, `CODEMAP_LLM_MAX_RETRIES` | Per-call timeout (default 600) and retries (default 2) |
+| `CODEMAP_MAX_UNDESCRIBED_FRACTION` | Fail the run when more than this share of functions got no description. Default 0.01 |
 | `CODEMAP_EXCLUDE_EXTRA` | Extra exclude patterns for every source |
 
 ### What gets written
@@ -242,19 +248,9 @@ A messaging system not in the table is not detected. Checked on real code so far
 (Java, Python); the other rows are covered by small synthetic tests only.
 
 Known gaps: routes generated from an OpenAPI file (Spring controllers that implement a generated interface),
-routes registered from configuration or in a loop, and message queues. Test files are skipped.
+routes registered from configuration or in a loop. Test files are skipped.
 
-## Command line
-
-```bash
-uv sync
-cp .env.example .env                              # set the gateway and models
-
-uv run codemap update --dry-run                   # config-driven, like the Action
-uv run codemap update --source api --budget-usd 2
-uv run codemap run ../some/repo --name demo       # one-off, no config file
-uv run pytest                                     # offline, no LLM calls
-```
+### Exit codes
 
 Exit code `2` means a budget or the circuit breaker stopped the run early, or more than 1% of functions got
 no description (`CODEMAP_MAX_UNDESCRIBED_FRACTION`); the output is partial and a re-run continues from the
@@ -263,70 +259,20 @@ fail the run.
 
 ## Docker
 
+The Action is this image. It is `linux/amd64` only.
+
 ```bash
-docker build -t codemap .
 docker run --rm -v "$PWD:/github/workspace" -w /github/workspace \
   -e CODEMAP_LLM_BASE_URL -e CODEMAP_LLM_API_KEY -e CODEMAP_MODEL \
-  codemap action .codemap.yml --dry-run
+  andreieuganox/codemap:latest action .codemap.yml --dry-run
 ```
-
-## Layout
-
-| Path | |
-|---|---|
-| `action.yml`, `Dockerfile`, `entrypoint.sh` | The Action |
-| `codemap/` | Our code |
-| `codekb_upstream/` | Selected files from awslabs/codekb `backend/src/`, copied byte for byte. Keep them unmodified: our changes go in `codemap/` |
-| `scripts/` | `boundary_census.py`, `export_kb.py` |
-| `.github/workflows/image.yml` | Test, smoke-test the image, then publish it to Docker Hub and cut a semantic-version release |
-
-How our code meets upstream's without editing it:
-
-- `shims.py` registers stand-ins for the upstream modules that need AWS (`persistence.knowledge_base_manager`,
-  `service.codekb_service`) and for `strands`, before upstream is imported.
-- `summarize.py` subclasses upstream's `TopDownSummarizer` and `RepoBusinessContextExtractor` and
-  overrides only `_call_bedrock`. Prompts, packing, batching, retries and JSON recovery are upstream's.
-- `local_service.py` implements the six `CodeKBService` methods the summarizer calls.
-- `env.py` maps `CODEMAP_*` to upstream's `CODEKB_*` variables; setting `CODEKB_*` directly still works.
-- `overview.py` uses upstream's four overview prompts; `exploration.py` builds the report they read, in
-  place of upstream's tool-using agent.
-- `llm.py` replaces the Bedrock Guardrail with a regex scrub of obvious credentials. It is not exhaustive:
-  do not run this on a repository with secrets committed.
 
 ## Versions and releases
 
-Every push to `main` that passes the tests and the image smoke test publishes a release, with no manual step.
-The version comes from commit messages since the last tag ([Conventional Commits](https://www.conventionalcommits.org)):
-
-| Commit | Bump | Example |
-|---|---|---|
-| `fix: ...` (or anything else) | patch | `v1.2.3` to `v1.2.4` |
-| `feat: ...` | minor | `v1.2.3` to `v1.3.0` |
-| `feat!: ...` or a `BREAKING CHANGE:` footer | major | `v1.2.3` to `v2.0.0` |
-
-The release is a GitHub release and tag `vX.Y.Z` with a generated changelog, and the image is pushed to Docker
-Hub as `andreieuganox/codemap:X.Y.Z` and `:latest`. Pull requests build and smoke-test the image but publish
-nothing. The workflow needs the repository secrets `DOCKERHUB_USERNAME` and `DOCKERHUB_TOKEN`.
-
-## Upstream code
-
-`codekb_upstream/` is a copy of selected files from [awslabs/codekb](https://github.com/awslabs/codekb)
-`backend/src/` (commit `a3cebdfcd7b8378a1595299ec49017e676711f83`, taken 2026-11-28), committed here and
-used as it is. The tool imports it directly; our own code is in `codemap/`.
-
-Keep those files unmodified, so the copy can still be compared with upstream. To see what upstream changed,
-clone awslabs/codekb and run `diff -ru <clone>/backend/src codekb_upstream` (files we did not copy will show as
-only in upstream).
-
-If you update the copy, these are the places most likely to break, because we depend on upstream internals: the `CodeKBService`
-methods used by `topdown_summarizer.py` (`local_service.py`); the `_call_bedrock` signatures
-(`summarize.py`); `analyze_space(...)` and `FlowAnalyzer._call_graph` / `_reverse_call_graph`
-(`cache.py`, `exploration.py`, `render.py`); `_DOC_GENERATION_PROMPTS` and `OVERVIEW_DOCUMENTS`
-(`overview.py`); and any new upstream import of an AWS package, which needs a stand-in in `shims.py`.
-Upstream's description prompt contains a random per-process marker; `summarize.py` replaces it before
-hashing so cache keys survive restarts.
+Releases are tagged `vX.Y.Z` ([semantic versioning](https://semver.org)), and each one is published as the Docker
+image `andreieuganox/codemap:X.Y.Z`. The tag of this repository runs exactly that image.
 
 ## Licence
 
-Apache-2.0, the same as awslabs/codekb. See `LICENSE`. `codekb_upstream/` keeps its own
-`LICENSE` and `NOTICE` (Copyright Amazon.com, Inc. or its affiliates), and the image contains them.
+Apache-2.0. See `LICENSE`. The image includes code from [awslabs/codekb](https://github.com/awslabs/codekb)
+(Copyright Amazon.com, Inc. or its affiliates, Apache-2.0) with its own `LICENSE` and `NOTICE`.
