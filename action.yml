@@ -1,0 +1,62 @@
+name: codemap
+description: >
+  Turn the code in a repository into business-level markdown (what each function does, who calls it)
+  that a knowledge base or an agent can search. Writes files only; open a pull request with the next step.
+author: Andrei Popov
+branding:
+  icon: map
+  color: blue
+
+inputs:
+  config:
+    description: Path to the config file, relative to the workspace.
+    default: .codemap.yml
+  source:
+    description: Only run these sources (comma separated names). Default is all of them.
+    default: ""
+  dry-run:
+    description: "Parse, score and estimate cost only. No LLM calls, no pages written."
+    default: "false"
+  skip-overview:
+    description: Never generate the four overview documents.
+    default: "false"
+  overview-threshold:
+    description: Regenerate overviews when this share of functions changed (0 to 1).
+    default: "0.10"
+  budget-usd:
+    description: Stop describing once this much has been spent in total. Needs the price variables.
+    default: ""
+  budget-tokens:
+    description: Stop describing after this many tokens in total.
+    default: ""
+  only:
+    description: Describe only functions under this path. Useful for a cheap trial.
+    default: ""
+  fresh:
+    description: Ignore the description cache and describe everything again.
+    default: "false"
+
+outputs:
+  partial:
+    description: "'true' if a budget or the circuit breaker stopped the run early. The output is then partial."
+  tokens:
+    description: Total tokens used.
+  usd:
+    description: Estimated cost in USD. 0 unless the price variables are set.
+  sources:
+    description: Comma separated names of the sources that ran.
+
+runs:
+  using: docker
+  image: 'andreieuganox/codemap'
+  args:
+    - action
+    - ${{ inputs.config }}
+    - ${{ inputs.dry-run == 'true' && '--dry-run' || '' }}
+    - ${{ inputs.skip-overview == 'true' && '--skip-overview' || '' }}
+    - ${{ inputs.fresh == 'true' && '--fresh' || '' }}
+    - ${{ inputs.overview-threshold && format('--overview-threshold={0}', inputs.overview-threshold) || '' }}
+    - ${{ inputs.budget-usd && format('--budget-usd={0}', inputs.budget-usd) || '' }}
+    - ${{ inputs.budget-tokens && format('--budget-tokens={0}', inputs.budget-tokens) || '' }}
+    - ${{ inputs.only && format('--only={0}', inputs.only) || '' }}
+    - ${{ inputs.source && format('--source={0}', inputs.source) || '' }}
