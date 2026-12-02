@@ -36,7 +36,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: Euganox/euganox-codemap@v0.4.1
+      - uses: Euganox/euganox-codemap@v1.0
         id: codemap
         with:
           dry-run: ${{ inputs.dry-run }}   # true: parse and estimate only; no LLM calls, nothing written
@@ -125,7 +125,7 @@ jobs:
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
-      - uses: Euganox/euganox-codemap@v0.4.1
+      - uses: Euganox/euganox-codemap@v1.0
         id: codemap
         with:
           config: .codemap.yml            # default; ignored if the file does not exist
@@ -158,9 +158,22 @@ jobs:
           title: "docs: update codemap"
 ```
 
-Pin an exact release (`@v0.4.1`) for reproducible runs. A floating major tag (`@v0`) follows every
-non-breaking release of that major version. There is no `@latest`: the part after `@` must be a real tag. See the
-[releases](https://github.com/Euganox/euganox-codemap/releases) for the list.
+### Which version to use
+
+| `uses:` | Follows | Use it when |
+|---|---|---|
+| `@v1.0.0` | Nothing: this exact release | You want identical behaviour on every run |
+| `@v1.0` | The newest `v1.0.x`: bug fixes only | **Recommended.** Fixes arrive on their own |
+| `@v1` | The newest `v1.x.y`: fixes and new features | You accept new features without reviewing them |
+| `@latest` | The newest release of all | A trial. A new major version can change behaviour |
+
+Every tag runs a published, fixed Docker image, and the floating tags only ever move forward. While the version
+starts with `0.`, a minor release may still change behaviour, so prefer `@v1.0` over `@v1`.
+
+The step receives your LLM key and can read your repository, so a floating tag lets new code run in your workflow
+without a review. Pin an exact release (`@v1.0.0`) if that matters to you. The tags are always written with a
+`v`: `@v0.4` works, `@0.4` does not. See the [releases](https://github.com/Euganox/euganox-codemap/releases) for the
+list.
 
 ### Settings (environment variables)
 
@@ -270,7 +283,9 @@ docker run --rm -v "$PWD:/github/workspace" -w /github/workspace \
 ## Versions and releases
 
 Releases are tagged `vX.Y.Z` ([semantic versioning](https://semver.org)), and each one is published as the Docker
-image `andreieuganox/codemap:X.Y.Z`. The tag of this repository runs exactly that image.
+image `andreieuganox/codemap:X.Y.Z`. The tag of this repository runs exactly that image. The floating tags
+`vX.Y`, `vX` and `latest` move to each new release (see "Which version to use"). The Docker image has the same
+tags without the `v`: `X.Y.Z`, `X.Y`, `X` and `latest`.
 
 ## Licence
 
