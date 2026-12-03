@@ -36,7 +36,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: Euganox/euganox-codemap@v1.0
+      - uses: Euganox/euganox-codemap@v1.1
         id: codemap
         with:
           dry-run: ${{ inputs.dry-run }}   # true: parse and estimate only; no LLM calls, nothing written
@@ -125,7 +125,7 @@ jobs:
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
-      - uses: Euganox/euganox-codemap@v1.0
+      - uses: Euganox/euganox-codemap@v1.1
         id: codemap
         with:
           config: .codemap.yml            # default; ignored if the file does not exist
@@ -162,16 +162,16 @@ jobs:
 
 | `uses:` | Follows | Use it when |
 |---|---|---|
-| `@v1.0.1` | Nothing: this exact release | You want identical behaviour on every run |
-| `@v1.0` | The newest `v1.0.x`: bug fixes only | **Recommended.** Fixes arrive on their own |
+| `@v1.1.0` | Nothing: this exact release | You want identical behaviour on every run |
+| `@v1.1` | The newest `v1.1.x`: bug fixes only | **Recommended.** Fixes arrive on their own |
 | `@v1` | The newest `v1.x.y`: fixes and new features | You accept new features without reviewing them |
 | `@latest` | The newest release of all | A trial. A new major version can change behaviour |
 
 Every tag runs a published, fixed Docker image, and the floating tags only ever move forward. While the version
-starts with `0.`, a minor release may still change behaviour, so prefer `@v1.0` over `@v1`.
+starts with `0.`, a minor release may still change behaviour, so prefer `@v1.1` over `@v1`.
 
 The step receives your LLM key and can read your repository, so a floating tag lets new code run in your workflow
-without a review. Pin an exact release (`@v1.0.1`) if that matters to you. The tags are always written with a
+without a review. Pin an exact release (`@v1.1.0`) if that matters to you. The tags are always written with a
 `v`: `@v0.4` works, `@0.4` does not. See the [releases](https://github.com/Euganox/euganox-codemap/releases) for the
 list.
 
